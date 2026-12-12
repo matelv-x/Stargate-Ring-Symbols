@@ -67,14 +67,16 @@ cmp "$TMP/original/retro/js/browser_audio.js" "$TMP/web/retro/js/browser_audio.j
 test ! -e "$TMP/web/.stargate-ring-symbols-addon"
 
 "$ROOT/apply-ring-symbols-upgrade.sh" "$TMP/web"
-printf '\n// unrelated later change\n' >> "$TMP/web/retro/js/dial.js"
+printf '\n// unrelated later change\nfunction shouldDisplayIncomingGlyphs() {}\n' >> "$TMP/web/retro/js/dial.js"
 cp "$TMP/web/retro/dial.html" "$TMP/before-refusal-dial.html"
 cp "$TMP/web/retro/dial9.html" "$TMP/before-refusal-dial9.html"
 cp "$TMP/web/retro/js/dial.js" "$TMP/before-refusal-dial.js"
-if "$ROOT/restore.sh" "$TMP/web"; then
+if REFUSAL_OUTPUT=$("$ROOT/restore.sh" "$TMP/web" 2>&1); then
   echo "ERROR: uninstall accepted an unrelated later change" >&2
   exit 1
 fi
+printf '%s\n' "$REFUSAL_OUTPUT" | grep -q 'uninstall Retro Visuals first'
+printf '%s\n' "$REFUSAL_OUTPUT" | grep -q 'No file was overwritten'
 cmp "$TMP/before-refusal-dial.html" "$TMP/web/retro/dial.html"
 cmp "$TMP/before-refusal-dial9.html" "$TMP/web/retro/dial9.html"
 cmp "$TMP/before-refusal-dial.js" "$TMP/web/retro/js/dial.js"

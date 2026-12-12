@@ -41,6 +41,22 @@ sudo ./restore.sh /home/pi/sg1_v4/web
 sudo systemctl restart stargate.service
 ```
 
+## Compatibility with Retro Visuals
+
+Installation and updates are supported in either order: Retro Visuals may be
+installed before or after Ring Symbols. Both installers preserve the other
+add-on's marked code.
+
+When removing both add-ons, use this order:
+
+1. Uninstall Retro Visuals.
+2. Uninstall Ring Symbols.
+3. Reinstall Retro Visuals only if you still want to keep it.
+
+If Ring Symbols detects that Retro Visuals changed `dial.js` after the last
+Ring Symbols update, it refuses to overwrite the file and prints these steps.
+No file is changed by that refusal.
+
 ## What it changes,
 
 - Updates only its own marked blocks inside `retro/dial.html`, `retro/dial9.html`, and `retro/js/dial.js`.

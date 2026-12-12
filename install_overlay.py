@@ -94,7 +94,20 @@ def restore_recorded_state(files):
         current_hash = sha256(path)
         allowed = {record.get("original_sha256"), record.get("installed_sha256")}
         if current_hash not in allowed:
-            fail(f"refusing to overwrite later changes in {key}")
+            if key == "retro/js/dial.js" and "function shouldDisplayIncomingGlyphs()" in path.read_text(
+                encoding="utf-8", errors="replace"
+            ):
+                fail(
+                    "Retro Visuals changed retro/js/dial.js after Ring Symbols. "
+                    "To preserve both add-ons, uninstall Retro Visuals first, "
+                    "then uninstall Ring Symbols, and reinstall Retro Visuals "
+                    "if you still want to use it. No file was overwritten."
+                )
+            fail(
+                f"refusing to overwrite later changes in {key}. "
+                "Remove the add-on that changed this file after Ring Symbols, "
+                "then retry. No file was overwritten."
+            )
         if current_hash != record.get("original_sha256"):
             restore_plan.append((original, path))
 
@@ -200,6 +213,11 @@ def install_js(path):
         fail(f"cannot find Retro ring animation block in {path}")
     text = pattern.sub(spinning, text, count=1)
     text = patch_outgoing_queue(text, path)
+    if "function shouldDisplayIncomingGlyphs()" in text:
+        print(
+            "Compatibility: Retro Visuals detected. Install and update order "
+            "is supported; when removing both, uninstall Retro Visuals first."
+        )
     write_if_changed(path, text)
 
 
