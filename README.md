@@ -67,6 +67,8 @@ No file is changed by that refusal.
 - Serializes rapid outgoing input so each selected symbol is displayed once. A symbol enters the destination only after its chevron is confirmed, followed by the chevron visual, producing ring → destination box → lock ordering.
 - Leaves incoming dialing behavior and Retro Visuals incoming-symbol settings intact.
 - When the optional `browser_audio.js` layer is present and recognized, defers its outgoing chevron sound until after the destination-box event. Installations without that optional layer continue to use their native audio.
+- Normalizes supported Retro variants so rolling-ring browser audio starts when a newly selected symbol begins moving, continues through the ring movement, and stops before the destination-box and chevron-lock events.
+- Refreshes the `browser_audio.js` asset URL during installation so the new event bridge cannot be hidden by an older browser cache entry.
 
 ## Attribution and originality
 

@@ -10,6 +10,19 @@ mkdir -p "$TMP/web/retro/js"
 cp "$FIXTURE_SOURCE/retro/dial.html" "$TMP/web/retro/dial.html"
 cp "$FIXTURE_SOURCE/retro/dial9.html" "$TMP/web/retro/dial9.html"
 cp "$FIXTURE_SOURCE/retro/js/dial.js" "$TMP/web/retro/js/dial.js"
+python3 - "$TMP/web/retro/dial.html" "$TMP/web/retro/dial9.html" <<'PY'
+from pathlib import Path
+import sys
+for raw in sys.argv[1:]:
+    path = Path(raw)
+    text = path.read_text(encoding="utf-8")
+    text = text.replace(
+        "</body>",
+        '<script src="js/browser_audio.js?v=legacy-browser-cache"></script>\n</body>',
+        1,
+    )
+    path.write_text(text, encoding="utf-8")
+PY
 
 mkdir -p "$TMP/original/retro/js"
 cp "$TMP/web/retro/dial.html" "$TMP/original/retro/dial.html"
@@ -47,6 +60,8 @@ PY
 grep -q 'RING_SYMBOLS_OUTGOING_QUEUE_FIX_STATE_START' "$TMP/web/retro/js/dial.js"
 grep -q 'completeChevronVisual(locked_chevrons)' "$TMP/web/retro/js/dial.js"
 grep -q "notifyBrowserAudio('glyphLandedInBox')" "$TMP/web/retro/js/dial.js"
+grep -q 'RING_SYMBOLS_OUTGOING_AUDIO_START' "$TMP/web/retro/js/dial.js"
+test "$(grep -c "notifyBrowserAudio('glyphMoveStart')" "$TMP/web/retro/js/dial.js" || true)" -eq 1
 test "$(grep -c 'setTimeout(dial, 300)' "$TMP/web/retro/js/dial.js" || true)" -eq 0
 test "$(grep -c 'setTimeout(dial, 1300)' "$TMP/web/retro/js/dial.js" || true)" -eq 0
 
@@ -58,6 +73,8 @@ cp "$TMP/web/retro/js/browser_audio.js" "$TMP/original/retro/js/browser_audio.js
 "$ROOT/apply-ring-symbols-upgrade.sh" "$TMP/web"
 grep -q 'RING_SYMBOLS_OUTGOING_AUDIO_SEQUENCE' "$TMP/web/retro/js/browser_audio.js"
 grep -q 'outgoingChevronLocked()' "$TMP/web/retro/js/browser_audio.js"
+grep -q 'js/browser_audio.js?v=ring-symbols-audio-' "$TMP/web/retro/dial.html"
+grep -q 'js/browser_audio.js?v=ring-symbols-audio-' "$TMP/web/retro/dial9.html"
 "$ROOT/restore.sh" "$TMP/web"
 
 cmp "$TMP/original/retro/dial.html" "$TMP/web/retro/dial.html"

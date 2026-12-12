@@ -38,10 +38,21 @@ function handleDialingOut() {
       updateDestination(bufferChange);
 }
 function dial() {
+  if (!firstStatus) {
+    notifyBrowserAudio('glyphMoveStart');
+  }
     setTimeout(dial, 300);
     setTimeout(dial, 1300);
 }
 function displayGlyph() {
+  if (lockedGlyphs[bufferIndex] !== undefined) {
+    return lockedGlyphs[bufferIndex];
+  }
+  const newGlyph = document.createElement('div');
+  const newGlyph2 = newGlyph.cloneNode(true);
+  appendTarget.append(newGlyph2);
+  appendTarget.append(newGlyph);
+  lockedGlyphs[bufferIndex] = [newGlyph, newGlyph2];
 }
 function lock(i) {}
 // Clear all animations and get gate back into initial state
@@ -72,6 +83,17 @@ class OutgoingQueuePatchTests(unittest.TestCase):
         self.assertIn("notifyBrowserAudio('glyphLandedInBox')", first)
         self.assertIn("notifyBrowserAudio('outgoingChevronLocked')", first)
         self.assertIn("destinationGlyphCount = 0", first)
+        self.assertEqual(first.count("notifyBrowserAudio('glyphMoveStart')"), 1)
+        self.assertIn("RING_SYMBOLS_OUTGOING_AUDIO_START", first)
+        self.assertIn("if (!firstStatus) {\n    notifyBrowserAudio('glyphMoveStart');", first)
+        self.assertLess(
+            first.index("appendTarget.append(newGlyph);"),
+            first.index("notifyBrowserAudio('glyphMoveStart')"),
+        )
+        dial_start = first.index("function dial() {")
+        display_start = first.index("function displayGlyph() {")
+        self.assertNotIn("glyphMoveStart", first[dial_start:display_start])
+        self.assertNotIn("if (!firstStatus) {\n  }", first)
 
     def test_unknown_layout_is_rejected(self):
         with self.assertRaises(SystemExit):
