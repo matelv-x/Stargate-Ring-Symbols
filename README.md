@@ -2,7 +2,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/matelv-x/Stargate-Ring-Symbols/total?label=downloads)](https://github.com/matelv-x/Stargate-Ring-Symbols/releases)
 
-Surgical overlay add-on for the Retro web interface. It adds SG-1 ring symbols and ring-position animation to Retro dial pages.
+Surgical overlay add-on for the Retro web interface. It adds SG-1 ring symbols, ring-position animation, and a serialized outgoing glyph sequence to Retro dial pages.
 
 <img width="3456" height="2060" alt="image" src="https://github.com/user-attachments/assets/bd1f4bc5-c810-4982-8c7b-2452e6fe3d1a" />
 
@@ -41,6 +41,22 @@ sudo ./restore.sh /home/pi/sg1_v4/web
 sudo systemctl restart stargate.service
 ```
 
+## Compatibility with Retro Visuals
+
+Installation and updates are supported in either order: Retro Visuals may be
+installed before or after Ring Symbols. Both installers preserve the other
+add-on's marked code.
+
+When removing both add-ons, use this order:
+
+1. Uninstall Retro Visuals.
+2. Uninstall Ring Symbols.
+3. Reinstall Retro Visuals only if you still want to keep it.
+
+If Ring Symbols detects that Retro Visuals changed `dial.js` after the last
+Ring Symbols update, it refuses to overwrite the file and prints these steps.
+No file is changed by that refusal.
+
 ## What it changes,
 
 - Updates only its own marked blocks inside `retro/dial.html`, `retro/dial9.html`, and `retro/js/dial.js`.
@@ -48,6 +64,9 @@ sudo systemctl restart stargate.service
 - Creates a timestamped backup before every install or removal.
 - Does not patch classic `web/symbol_overview.htm`.
 - Adds auto visual home parking: when Retro sees the gate return to idle with no outgoing or incoming address buffer and no active wormhole, the visual ring parks `ring_position = 0`, meaning the Earth symbol is shown at 12 o'clock. This also covers aborted or incomplete dialing after the backend clears the buffers.
+- Serializes rapid outgoing input so each selected symbol is displayed once. A symbol enters the destination only after its chevron is confirmed, followed by the chevron visual, producing ring → destination box → lock ordering.
+- Leaves incoming dialing behavior and Retro Visuals incoming-symbol settings intact.
+- When the optional `browser_audio.js` layer is present and recognized, defers its outgoing chevron sound until after the destination-box event. Installations without that optional layer continue to use their native audio.
 
 ## Attribution and originality
 

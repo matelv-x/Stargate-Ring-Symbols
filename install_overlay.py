@@ -38,11 +38,19 @@ def prepare_install_state(files):
         state = json.loads(state_file.read_text(encoding="utf-8"))
         if state.get("schema") != 1:
             fail("unsupported Ring Symbols state schema")
+        changed = False
         for path in files:
             key = str(path.relative_to(target))
             original = state_dir / "originals" / key
-            if key not in state.get("files", {}) or not original.is_file():
+            if key not in state.get("files", {}):
+                original.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, original)
+                state["files"][key] = {"original_sha256": sha256(original)}
+                changed = True
+            elif not original.is_file():
                 fail(f"incomplete Ring Symbols state for {key}")
+        if changed:
+            write_json(state_file, state)
         return state
 
     state = {"schema": 1, "files": {}}
@@ -86,7 +94,20 @@ def restore_recorded_state(files):
         current_hash = sha256(path)
         allowed = {record.get("original_sha256"), record.get("installed_sha256")}
         if current_hash not in allowed:
-            fail(f"refusing to overwrite later changes in {key}")
+            if key == "retro/js/dial.js" and "function shouldDisplayIncomingGlyphs()" in path.read_text(
+                encoding="utf-8", errors="replace"
+            ):
+                fail(
+                    "Retro Visuals changed retro/js/dial.js after Ring Symbols. "
+                    "To preserve both add-ons, uninstall Retro Visuals first, "
+                    "then uninstall Ring Symbols, and reinstall Retro Visuals "
+                    "if you still want to use it. No file was overwritten."
+                )
+            fail(
+                f"refusing to overwrite later changes in {key}. "
+                "Remove the add-on that changed this file after Ring Symbols, "
+                "then retry. No file was overwritten."
+            )
         if current_hash != record.get("original_sha256"):
             restore_plan.append((original, path))
 
@@ -191,11 +212,238 @@ def install_js(path):
     if not pattern.search(text):
         fail(f"cannot find Retro ring animation block in {path}")
     text = pattern.sub(spinning, text, count=1)
-    # Ring Symbols owns only the visual ring and its motor-position animation.
-    # Do not rewrite dial(), displayGlyph(), incoming-address guards, or glyph
-    # locking. Those blocks belong to the base Retro UI and other independent
-    # add-ons; changing them can make selected address symbols disappear.
+    text = patch_outgoing_queue(text, path)
+    if "function shouldDisplayIncomingGlyphs()" in text:
+        print(
+            "Compatibility: Retro Visuals detected. Install and update order "
+            "is supported; when removing both, uninstall Retro Visuals first."
+        )
     write_if_changed(path, text)
+
+
+def install_browser_audio(path):
+    text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    patched = patch_browser_audio(text, path)
+    if patched is not None:
+        write_if_changed(path, patched)
+
+
+def patch_browser_audio(text, path="browser_audio.js"):
+    if "RING_SYMBOLS_OUTGOING_AUDIO_SEQUENCE" not in text:
+        anchor = """    stopLoop('roll');
+    state.lastRollLocked = locked;
+
+    const incoming = isIncoming(status) && !isOutgoing(status);
+    for (let i = previousLocked + 1; i <= locked; i += 1) {"""
+        replacement = """    const incoming = isIncoming(status) && !isOutgoing(status);
+    // RING_SYMBOLS_OUTGOING_AUDIO_SEQUENCE
+    if (!incoming && window.__ringSymbolsOwnsOutgoingChevronSequence) {
+      state.lastRollLocked = locked;
+      return;
+    }
+    stopLoop('roll');
+    state.lastRollLocked = locked;
+    for (let i = previousLocked + 1; i <= locked; i += 1) {"""
+        if anchor not in text:
+            print(f"Warning: optional browser audio sequence was not recognized: {path}")
+            return None
+        text = text.replace(anchor, replacement, 1)
+
+    if "outgoingChevronLocked()" not in text:
+        anchor = """      glyphLandedInBox() {
+        stopLoop('roll');
+      },"""
+        replacement = """      glyphLandedInBox() {
+        stopLoop('roll');
+      },
+      outgoingChevronLocked() {
+        chevronOutgoingSequence();
+      },"""
+        if anchor not in text:
+            fail(f"cannot safely add outgoing chevron bridge to {path}")
+        text = text.replace(anchor, replacement, 1)
+    return text
+
+
+def replace_once(text, old, new, description, path):
+    if new in text:
+        return text
+    count = text.count(old)
+    if count != 1:
+        fail(f"cannot safely patch {description} in {path}: found {count} anchors")
+    return text.replace(old, new, 1)
+
+
+def patch_outgoing_queue(text, path="dial.js"):
+    """Serialize outgoing glyph visuals without changing incoming behavior."""
+    state = """let bufferIndex = 0;
+// RING_SYMBOLS_OUTGOING_QUEUE_FIX_STATE_START
+let destinationGlyphCount = 0;
+let dialTimer;
+const visualTimers = new Set();
+const DESTINATION_TO_CHEVRON_DELAY_MS = 120;
+window.__ringSymbolsOwnsOutgoingChevronSequence = true;
+// RING_SYMBOLS_OUTGOING_QUEUE_FIX_STATE_END"""
+    text = replace_once(
+        text,
+        "let bufferIndex = 0;",
+        state,
+        "outgoing queue state",
+        path,
+    )
+    text = replace_once(
+        text,
+        "        lock(locked_chevrons);",
+        "        completeChevronVisual(locked_chevrons);",
+        "confirmed chevron handling",
+        path,
+    )
+
+    # A completed outgoing call can enter STATE_ACTIVE before the final status
+    # frame. Do not erase destination glyphs that were already confirmed.
+    text = text.replace(
+        "      const toRemove = document.querySelectorAll('.destination-glyphs div');\n"
+        "      toRemove.forEach(g => g.remove());\n",
+        "",
+        1,
+    )
+    text = text.replace("      updateDestination(bufferChange);\n", "", 1)
+
+    text = replace_once(
+        text,
+        "function dial() {\n",
+        "function dial() {\n  if (dialTimer !== undefined) {\n    return;\n  }\n",
+        "dial timer entry",
+        path,
+    )
+    text = replace_once(
+        text,
+        "    setTimeout(dial, 300);",
+        "    scheduleDial(300);",
+        "fast dial timer",
+        path,
+    )
+    text = replace_once(
+        text,
+        "    setTimeout(dial, 1300);",
+        "    scheduleDial(1300);",
+        "normal dial timer",
+        path,
+    )
+
+    schedule = """// RING_SYMBOLS_OUTGOING_QUEUE_FIX_TIMER_START
+function scheduleDial(delay) {
+  if (dialTimer !== undefined) {
+    return;
+  }
+
+  dialTimer = setTimeout(() => {
+    dialTimer = undefined;
+    dial();
+  }, delay);
+}
+// RING_SYMBOLS_OUTGOING_QUEUE_FIX_TIMER_END
+
+"""
+    if "RING_SYMBOLS_OUTGOING_QUEUE_FIX_TIMER_START" not in text:
+        marker = "function displayGlyph() {\n"
+        if text.count(marker) != 1:
+            fail(f"cannot safely insert serialized dial timer in {path}")
+        text = text.replace(marker, schedule + marker, 1)
+
+    completion = """// RING_SYMBOLS_OUTGOING_QUEUE_FIX_COMPLETION_START
+function completeChevronVisual(index) {
+  const isOutgoing =
+    gateStatus.address_buffer_outgoing.length > 0 &&
+    gateStatus.address_buffer_incoming.length === 0;
+
+  if (isOutgoing) {
+    appendDestinationGlyph(index);
+  }
+
+  if (firstStatus) {
+    lock(index);
+    return;
+  }
+
+  const timerId = setTimeout(() => {
+    visualTimers.delete(timerId);
+    if (isOutgoing) {
+      notifyBrowserAudio('outgoingChevronLocked');
+    }
+    lock(index);
+  }, isOutgoing ? DESTINATION_TO_CHEVRON_DELAY_MS : 0);
+  visualTimers.add(timerId);
+}
+// RING_SYMBOLS_OUTGOING_QUEUE_FIX_COMPLETION_END
+
+"""
+    if "RING_SYMBOLS_OUTGOING_QUEUE_FIX_COMPLETION_START" not in text:
+        marker = "// Clear all animations and get gate back into initial state\n"
+        if text.count(marker) != 1:
+            fail(f"cannot safely insert confirmed chevron sequence in {path}")
+        text = text.replace(marker, completion + marker, 1)
+
+    reset = """  // RING_SYMBOLS_OUTGOING_QUEUE_FIX_RESET_START
+  if (dialTimer !== undefined) {
+    clearTimeout(dialTimer);
+    dialTimer = undefined;
+  }
+  visualTimers.forEach(timerId => clearTimeout(timerId));
+  visualTimers.clear();
+  // RING_SYMBOLS_OUTGOING_QUEUE_FIX_RESET_END
+"""
+    if "RING_SYMBOLS_OUTGOING_QUEUE_FIX_RESET_START" not in text:
+        pattern = re.compile(
+            r"(function resetGate\(\) \{\n(?:  notifyBrowserAudio\('wormholeClosed'\);\n)?)(\n?)"
+        )
+        text, count = pattern.subn(r"\1\n" + reset, text, count=1)
+        if count != 1:
+            fail(f"cannot safely add outgoing queue reset in {path}")
+    text = replace_once(
+        text,
+        "  bufferIndex = 0;\n  lockedGlyphs = {};",
+        "  bufferIndex = 0;\n  destinationGlyphCount = 0;\n  lockedGlyphs = {};",
+        "destination counter reset",
+        path,
+    )
+
+    destination_pattern = re.compile(
+        r"function updateDestination\(lastXGlyphs\) \{[\s\S]*?\n\}\n\n(?=function updateTimer\()"
+    )
+    destination = """// RING_SYMBOLS_OUTGOING_QUEUE_FIX_DESTINATION_START
+function appendDestinationGlyph(index) {
+  // The backend buffer can grow by several symbols during rapid input. Only
+  // glyphs with a confirmed chevron may enter the destination boxes.
+  if (index < destinationGlyphCount || index >= buffer.length) {
+    return;
+  }
+
+  while (destinationGlyphCount <= index && destinationGlyphCount < buffer.length) {
+    const glyphIndex = buffer[destinationGlyphCount];
+    const symbol = symbols.find(x => x['index'] === glyphIndex);
+    if (!symbol) {
+      break;
+    }
+
+    const glyph = document.createElement('div');
+    glyph.dataset.bufferIndex = `${destinationGlyphCount}`;
+    glyph.innerHTML = symbol.imageData;
+    destinationGlyphs.append(glyph);
+    destinationGlyphCount += 1;
+  }
+
+  notifyBrowserAudio('glyphLandedInBox');
+}
+// RING_SYMBOLS_OUTGOING_QUEUE_FIX_DESTINATION_END
+
+"""
+    if "RING_SYMBOLS_OUTGOING_QUEUE_FIX_DESTINATION_START" not in text:
+        text, count = destination_pattern.subn(destination, text, count=1)
+        if count != 1:
+            fail(f"cannot safely replace destination updater in {path}")
+
+    return text
 
 
 def remove_html(path):
@@ -277,6 +525,9 @@ files = [
     target / "retro/dial9.html",
     target / "retro/js/dial.js",
 ]
+browser_audio = target / "retro/js/browser_audio.js"
+if browser_audio.is_file():
+    files.append(browser_audio)
 for path in files:
     if not path.is_file():
         fail(f"missing file: {path}")
@@ -302,5 +553,7 @@ else:
     for path in files[:2]:
         install_html(path)
     install_js(files[2])
+    if browser_audio.is_file():
+        install_browser_audio(browser_audio)
     record_installed_state(files, install_state)
 print("Ring Symbols overlay removed." if remove else "Ring Symbols overlay installed.")
