@@ -191,6 +191,12 @@ def install_html(path):
         f"js/dial.js?v=ring-symbols-overlay-{stamp}",
         text,
     )
+    if (target / "retro/js/browser_audio.js").is_file():
+        text = re.sub(
+            r'js/browser_audio\.js(?:\?v=[^"\']*)?',
+            f"js/browser_audio.js?v=ring-symbols-audio-{stamp}",
+            text,
+        )
     write_if_changed(path, text)
 
 
@@ -331,6 +337,46 @@ window.__ringSymbolsOwnsOutgoingChevronSequence = true;
         path,
     )
 
+    # Retro variants disagree about where the rolling-ring browser sound is
+    # started.  Some start it only after locked_chevrons advances, which is
+    # already the end of the physical ring movement.  Normalize every variant
+    # so a newly created centre glyph starts the sound exactly once, in the
+    # same status frame that begins the visual ring movement.
+    audio_start_marker = "  // RING_SYMBOLS_OUTGOING_AUDIO_START\n"
+    audio_start_block = (
+        audio_start_marker
+        + "  if (!firstStatus) {\n"
+        + "    notifyBrowserAudio('glyphMoveStart');\n"
+        + "  }\n"
+    )
+    text = text.replace(audio_start_block, "")
+    text = re.sub(
+        r"\n[ \t]*if \(!firstStatus(?: && bufferIndex < 9)?\) \{\s*"
+        r"notifyBrowserAudio\('glyphMoveStart'\);\s*\}\n",
+        "\n",
+        text,
+        count=1,
+    )
+    text = text.replace(
+        audio_start_marker + "  notifyBrowserAudio('glyphMoveStart');\n",
+        "",
+    )
+    text = re.sub(
+        r"^[ \t]*notifyBrowserAudio\('glyphMoveStart'\);[ \t]*\n",
+        "",
+        text,
+        flags=re.MULTILINE,
+    )
+    glyph_append = "  appendTarget.append(newGlyph2);\n  appendTarget.append(newGlyph);\n"
+    if text.count(glyph_append) != 1:
+        fail(f"cannot safely synchronize outgoing ring audio in {path}")
+    text = text.replace(
+        glyph_append,
+        glyph_append
+        + audio_start_block,
+        1,
+    )
+
     schedule = """// RING_SYMBOLS_OUTGOING_QUEUE_FIX_TIMER_START
 function scheduleDial(delay) {
   if (dialTimer !== undefined) {
@@ -454,6 +500,11 @@ def remove_html(path):
     text = re.sub(
         r'js/dial\.js\?v=ring-symbols-overlay-[^"\']+',
         "js/dial.js",
+        text,
+    )
+    text = re.sub(
+        r'js/browser_audio\.js\?v=ring-symbols-audio-[^"\']+',
+        "js/browser_audio.js",
         text,
     )
     if 'class="sg1-ring-segment"' in text:

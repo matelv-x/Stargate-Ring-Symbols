@@ -25,6 +25,14 @@ assert patched.count("RING_SYMBOLS_OUTGOING_QUEUE_FIX_TIMER_START") == 1
 assert patched.count("completeChevronVisual(locked_chevrons)") == 1
 assert "shouldDisplayIncomingGlyphs()" in patched
 assert "RETRO_VISUALS_INCOMING_GLYPH_DELAY" in patched
+assert patched.count("notifyBrowserAudio('glyphMoveStart')") == 1
+assert "RING_SYMBOLS_OUTGOING_AUDIO_START" in patched
+assert patched.index("appendTarget.append(newGlyph);") < patched.index(
+    "notifyBrowserAudio('glyphMoveStart')"
+)
+dial_start = patched.index("function dial() {")
+display_start = patched.index("function displayGlyph() {")
+assert "glyphMoveStart" not in patched[dial_start:display_start]
 
 if len(sys.argv) > 2 and sys.argv[2] == "--emit":
     sys.stdout.write(patched)
