@@ -44,12 +44,26 @@ start = source.index("function dial() {")
 end = source.index("function lock(i) {", start)
 Path(sys.argv[2]).write_text(source[start:end], encoding="utf-8")
 PY
-cmp "$TMP/original/glyph-display.js" "$TMP/installed-glyph-display.js"
+grep -q 'RING_SYMBOLS_OUTGOING_QUEUE_FIX_STATE_START' "$TMP/web/retro/js/dial.js"
+grep -q 'completeChevronVisual(locked_chevrons)' "$TMP/web/retro/js/dial.js"
+grep -q "notifyBrowserAudio('glyphLandedInBox')" "$TMP/web/retro/js/dial.js"
+test "$(grep -c 'setTimeout(dial, 300)' "$TMP/web/retro/js/dial.js" || true)" -eq 0
+test "$(grep -c 'setTimeout(dial, 1300)' "$TMP/web/retro/js/dial.js" || true)" -eq 0
+
+# Simulate an update from an older Ring Symbols state that did not yet track
+# the optional browser-audio file. The new installer must adopt that file,
+# patch it once, and restore its exact pre-update contents on uninstall.
+cp "$ROOT/tests/fixtures/browser_audio.js" "$TMP/web/retro/js/browser_audio.js"
+cp "$TMP/web/retro/js/browser_audio.js" "$TMP/original/retro/js/browser_audio.js"
+"$ROOT/apply-ring-symbols-upgrade.sh" "$TMP/web"
+grep -q 'RING_SYMBOLS_OUTGOING_AUDIO_SEQUENCE' "$TMP/web/retro/js/browser_audio.js"
+grep -q 'outgoingChevronLocked()' "$TMP/web/retro/js/browser_audio.js"
 "$ROOT/restore.sh" "$TMP/web"
 
 cmp "$TMP/original/retro/dial.html" "$TMP/web/retro/dial.html"
 cmp "$TMP/original/retro/dial9.html" "$TMP/web/retro/dial9.html"
 cmp "$TMP/original/retro/js/dial.js" "$TMP/web/retro/js/dial.js"
+cmp "$TMP/original/retro/js/browser_audio.js" "$TMP/web/retro/js/browser_audio.js"
 test ! -e "$TMP/web/.stargate-ring-symbols-addon"
 
 "$ROOT/apply-ring-symbols-upgrade.sh" "$TMP/web"
