@@ -64,10 +64,10 @@ No file is changed by that refusal.
 - Creates a timestamped backup before every install or removal.
 - Does not patch classic `web/symbol_overview.htm`.
 - Adds auto visual home parking: when Retro sees the gate return to idle with no outgoing or incoming address buffer and no active wormhole, the visual ring parks `ring_position = 0`, meaning the Earth symbol is shown at 12 o'clock. This also covers aborted or incomplete dialing after the backend clears the buffers.
-- Serializes rapid outgoing input so each selected symbol is displayed once. A symbol enters the destination only after its chevron is confirmed, followed by the chevron visual, producing ring → destination box → lock ordering.
+- Serializes the outgoing ring and chevron animations when several symbols are selected quickly.
+- On both Retro dial pages, Destination shows symbols as the dialing buffer grows. The connected gate name replaces the symbols when the wormhole opens. The field clears after disconnecting.
 - Leaves incoming dialing behavior and Retro Visuals incoming-symbol settings intact.
-- When the optional `browser_audio.js` layer is present and recognized, defers its outgoing chevron sound until after the destination-box event. Installations without that optional layer continue to use their native audio.
-- Normalizes supported Retro variants so rolling-ring browser audio starts when a newly selected symbol begins moving, continues through the ring movement, and stops before the destination-box and chevron-lock events.
+- When the optional `browser_audio.js` layer is present and recognized, the rolling-ring sound runs through ring movement and stops on chevron confirmation before the lock sound. Installations without that optional layer continue to use their native audio.
 - Refreshes the `browser_audio.js` asset URL during installation so the new event bridge cannot be hidden by an older browser cache entry.
 
 ## Attribution and originality

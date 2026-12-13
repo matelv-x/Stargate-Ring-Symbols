@@ -5,9 +5,8 @@
   "name": "Stargate Ring Symbols",
   "repository": "matelv-x/Stargate-Ring-Symbols",
   "update_notes": [
-    "Starts the rolling-ring browser audio when a new symbol begins moving instead of after the chevron is already confirmed.",
-    "Prevents the ring sound from being reduced to a short delayed fragment immediately before the lock sound.",
-    "Refreshes the browser-audio asset URL so browsers cannot keep using an older cached event bridge after the update."
+    "Restores the original Retro Destination display on the seven- and nine-chevron pages.",
+    "Shows symbols as they enter the dialing buffer, replaces them with the connected gate name when the wormhole opens, and clears the field after disconnecting."
   ],
   "platforms": ["v4"],
   "detect": {"any": [{"path": "web/retro/dial.html", "contains": "sg1-ring-segment"}, {"path": "web/retro/dial9.html", "contains": "sg1-ring-segment"}]},
