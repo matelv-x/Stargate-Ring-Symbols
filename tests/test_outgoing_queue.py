@@ -29,6 +29,7 @@ async function watch_dialing_status() {
         lock(locked_chevrons);
         locked_chevrons += 1;
       }
+    updateText(destination, gateStatus.connected_planet);
 }
 function handleActiveGate() {
       const toRemove = document.querySelectorAll('.destination-glyphs div');
@@ -36,6 +37,7 @@ function handleActiveGate() {
 }
 function handleDialingOut() {
       updateDestination(bufferChange);
+      setKeysDisabled(buffer);
 }
 function dial() {
   if (!firstStatus) {
@@ -79,7 +81,9 @@ class OutgoingQueuePatchTests(unittest.TestCase):
         self.assertEqual(first.count("setTimeout(() => {\n    dialTimer = undefined;"), 1)
         self.assertIn("if (dialTimer !== undefined) {\n    return;", first)
         self.assertIn("completeChevronVisual(locked_chevrons)", first)
-        self.assertIn("appendDestinationGlyph(index)", first)
+        self.assertIn("appendDestinationGlyph(buffer.length - 1)", first)
+        self.assertIn("destinationGlyphs.replaceChildren()", first)
+        self.assertIn("gateStatus.wormhole_active ? gateStatus.connected_planet : ''", first)
         self.assertIn("notifyBrowserAudio('glyphLandedInBox')", first)
         self.assertIn("notifyBrowserAudio('outgoingChevronLocked')", first)
         self.assertIn("destinationGlyphCount = 0", first)

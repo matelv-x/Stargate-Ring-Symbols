@@ -280,6 +280,51 @@ def replace_once(text, old, new, description, path):
     return text.replace(old, new, 1)
 
 
+def restore_destination_display(text, path):
+    """Restore Retro's buffer-driven Destination display."""
+    text = replace_once(
+        text,
+        "      setKeysDisabled(buffer);",
+        "      appendDestinationGlyph(buffer.length - 1);\n      setKeysDisabled(buffer);",
+        "show new destination glyphs when the address buffer grows",
+        path,
+    )
+    text = replace_once(
+        text,
+        "  if (isOutgoing) {\n    appendDestinationGlyph(index);\n  }",
+        "  if (isOutgoing && index < buffer.length) {\n    notifyBrowserAudio('glyphLandedInBox');\n  }",
+        "keep ring audio synchronized with confirmed chevrons",
+        path,
+    )
+    text = replace_once(
+        text,
+        "  // The backend buffer can grow by several symbols during rapid input. Only\n"
+        "  // glyphs with a confirmed chevron may enter the destination boxes.",
+        "  // One status update can add several symbols to the address buffer.",
+        "describe destination glyph timing",
+        path,
+    )
+    text = text.replace(
+        "\n  notifyBrowserAudio('glyphLandedInBox');\n}\n"
+        "// RING_SYMBOLS_OUTGOING_QUEUE_FIX_DESTINATION_END",
+        "}\n// RING_SYMBOLS_OUTGOING_QUEUE_FIX_DESTINATION_END",
+        1,
+    )
+    return replace_once(
+        text,
+        "    updateText(destination, gateStatus.connected_planet);",
+        """    if (gateStatus.wormhole_active && destinationGlyphs.hasChildNodes()) {
+      destinationGlyphs.replaceChildren();
+    }
+    updateText(
+      destination,
+      gateStatus.wormhole_active ? gateStatus.connected_planet : '',
+    );""",
+        "switch from destination glyphs to the connected gate name",
+        path,
+    )
+
+
 def patch_outgoing_queue(text, path="dial.js"):
     """Serialize outgoing glyph visuals without changing incoming behavior."""
     state = """let bufferIndex = 0;
@@ -305,8 +350,8 @@ window.__ringSymbolsOwnsOutgoingChevronSequence = true;
         path,
     )
 
-    # A completed outgoing call can enter STATE_ACTIVE before the final status
-    # frame. Do not erase destination glyphs that were already confirmed.
+    # Clear destination glyphs after processing all chevrons in this status
+    # frame, including those confirmed in the frame that opens the wormhole.
     text = text.replace(
         "      const toRemove = document.querySelectorAll('.destination-glyphs div');\n"
         "      toRemove.forEach(g => g.remove());\n",
@@ -314,7 +359,6 @@ window.__ringSymbolsOwnsOutgoingChevronSequence = true;
         1,
     )
     text = text.replace("      updateDestination(bufferChange);\n", "", 1)
-
     text = replace_once(
         text,
         "function dial() {\n",
@@ -489,7 +533,7 @@ function appendDestinationGlyph(index) {
         if count != 1:
             fail(f"cannot safely replace destination updater in {path}")
 
-    return text
+    return restore_destination_display(text, path)
 
 
 def remove_html(path):
